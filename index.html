@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSVP Reader</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="RSVP">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%230d0d0d'/%3E%3Ctext y='.9em' font-size='80' x='10' fill='%23e8ff47'%3E📖%3C/text%3E%3C/svg%3E">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@200;300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0d;
+    --surface: #141414;
+    --border: #222;
+    --accent: #e8ff47;
+    --accent-dim: rgba(232,255,71,0.12);
+    --text: #f0f0f0;
+    --muted: #555;
+    --word-color: #ffffff;
+    --pivot-color: #e8ff47;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; overflow: hidden; }
+
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .screen.hidden { display: none; }
+
+  #upload-screen { align-items: center; justify-content: center; gap: 22px; padding: 32px; overflow-y: auto; }
+
+  .logo { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.3em; color: var(--muted); text-transform: uppercase; }
+
+  .drop-zone { width: 100%; max-width: 480px; border: 1px solid var(--border); border-radius: 4px; padding: 44px 40px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; position: relative; }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: var(--accent-dim); }
+  .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { font-size: 30px; margin-bottom: 10px; opacity: 0.4; }
+  .drop-title { font-size: 14px; font-weight: 300; color: var(--text); margin-bottom: 5px; }
+  .drop-sub { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; }
+
+  .resume-card { width: 100%; max-width: 480px; border: 1px solid var(--accent); border-radius: 4px; padding: 14px 18px; background: var(--accent-dim); display: none; }
+  .resume-card.show { display: block; }
+  .resume-label { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.15em; color: var(--accent); text-transform: uppercase; margin-bottom: 6px; }
+  .resume-title { font-size: 13px; color: var(--text); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .resume-progress { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  .resume-btns { display: flex; gap: 8px; }
+
+  .paste-section { width: 100%; max-width: 480px; }
+  .paste-label { font-size: 11px; letter-spacing: 0.15em; color: var(--muted); text-transform: uppercase; margin-bottom: 8px; font-family: 'DM Mono', monospace; }
+  textarea { width: 100%; height: 96px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-family: 'DM Mono', monospace; font-size: 13px; padding: 12px; resize: none; outline: none; line-height: 1.6; transition: border-color 0.2s; }
+  textarea:focus { border-color: var(--accent); }
+  textarea::placeholder { color: var(--muted); }
+
+  .btn { display: inline-flex; align-items: center; gap: 7px; padding: 10px 22px; background: var(--accent); color: #000; border: none; border-radius: 3px; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.1em; font-weight: 500; cursor: pointer; transition: opacity 0.15s, transform 0.1s; text-transform: uppercase; }
+  .btn:hover { opacity: 0.85; }
+  .btn:active { transform: scale(0.97); }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text); opacity: 1; }
+  .btn-sm { padding: 7px 13px; font-size: 10px; }
+
+  #reader-screen { background: var(--bg); }
+
+  .reader-header { display: flex; align-items: center; justify-content: space-between; padding: 13px 18px; border-bottom: 1px solid var(--border); flex-shrink: 0; gap: 10px; }
+  .book-title { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 0.15em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  .word-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 32px 20px; }
+  .progress-line { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--border); }
+  .progress-fill { height: 100%; background: var(--accent); transition: width 0.3s ease; width: 0%; }
+  .word-container { display: flex; align-items: center; justify-content: center; }
+  .guide-left, .guide-right { width: 30px; height: 1px; background: var(--border); }
+  .guide-left { margin-right: 14px; }
+  .guide-right { margin-left: 14px; }
+  .word-display { font-family: 'DM Sans', sans-serif; font-size: 48px; font-weight: 300; color: var(--word-color); min-width: 260px; text-align: center; line-height: 1; white-space: nowrap; user-select: none; }
+  .word-display .pivot { color: var(--pivot-color); font-weight: 500; }
+  .word-meta { margin-top: 24px; display: flex; align-items: center; gap: 18px; font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.1em; }
+  .wpm-display { color: var(--accent); }
+
+  .reader-controls { padding: 18px; border-top: 1px solid var(--border); flex-shrink: 0; }
+  .controls-main { display: flex; align-items: center; justify-content: center; gap: 13px; margin-bottom: 16px; }
+  .ctrl-btn { width: 42px; height: 42px; background: var(--surface); border: 1px solid var(--border); border-radius: 50%; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: border-color 0.15s; }
+  .ctrl-btn:hover { border-color: var(--accent); }
+  .ctrl-btn.play-btn { width: 52px; height: 52px; font-size: 18px; background: var(--accent); border-color: var(--accent); color: #000; }
+  .ctrl-btn.play-btn:hover { opacity: 0.85; }
+  .controls-settings { display: flex; align-items: center; justify-content: center; gap: 20px; flex-wrap: wrap; }
+  .setting-group { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .setting-label { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.15em; color: var(--muted); text-transform: uppercase; }
+  .setting-control { display: flex; align-items: center; gap: 7px; }
+  .setting-value { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--text); min-width: 42px; text-align: center; }
+  .step-btn { width: 25px; height: 25px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; color: var(--text); cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; transition: border-color 0.15s; font-family: 'DM Mono', monospace; }
+  .step-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .kb-hint { text-align: center; font-family: 'DM Mono', monospace; font-size: 9px; color: #252525; letter-spacing: 0.1em; margin-top: 9px; }
+  .kb-hint span { display: inline-block; border: 1px solid #1e1e1e; border-radius: 3px; padding: 1px 4px; margin: 0 2px; }
+
+  /* ── SETTINGS PANEL ── */
+  #settings-panel { position: absolute; inset: 0; background: rgba(10,10,10,0.98); display: none; flex-direction: column; z-index: 20; overflow-y: auto; padding: 24px 20px; }
+  #settings-panel.show { display: flex; }
+  .settings-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+  .settings-title { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.2em; color: var(--text); text-transform: uppercase; }
+  .close-btn { background: none; border: 1px solid var(--border); color: var(--muted); width: 30px; height: 30px; border-radius: 3px; cursor: pointer; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+  .close-btn:hover { color: var(--text); border-color: var(--text); }
+  .settings-section { margin-bottom: 26px; }
+  .settings-section-title { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
+  .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .theme-swatch { border-radius: 4px; padding: 11px 8px; cursor: pointer; border: 2px solid transparent; transition: border-color 0.15s; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .theme-swatch:hover, .theme-swatch.active { border-color: var(--accent); }
+  .theme-name { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.08em; }
+  .theme-preview { font-size: 17px; font-weight: 300; }
+  .color-rows { display: flex; flex-direction: column; gap: 11px; }
+  .color-row { display: flex; align-items: center; justify-content: space-between; }
+  .color-row-label { font-size: 13px; font-weight: 300; color: var(--text); }
+  .color-pick { width: 34px; height: 34px; border-radius: 4px; border: 1px solid var(--border); cursor: pointer; padding: 2px; background: none; }
+  .color-pick::-webkit-color-swatch-wrapper { padding: 0; }
+  .color-pick::-webkit-color-swatch { border: none; border-radius: 3px; }
+
+  #finish-overlay { position: absolute; inset: 0; background: rgba(13,13,13,0.96); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; z-index: 10; }
+  #finish-overlay.show { display: flex; }
+  .finish-emoji { font-size: 42px; }
+  .finish-title { font-size: 20px; font-weight: 300; }
+  .finish-sub { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.1em; }
+  .finish-btns { display: flex; gap: 10px; margin-top: 6px; }
+
+  #loading-overlay { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; z-index: 100; flex-direction: column; gap: 14px; }
+  #loading-overlay.show { display: flex; }
+  .spinner { width: 26px; height: 26px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.15em; }
+  @keyframes wordFlash { 0% { opacity: 0.15; } 20% { opacity: 1; } 100% { opacity: 1; } }
+  .word-display.flash { animation: wordFlash 0.08s ease forwards; }
+
+  /* iOS install banner */
+  #ios-banner { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: #1a1a1a; border-top: 1px solid #333; padding: 14px 18px 28px; z-index: 200; text-align: center; }
+  #ios-banner.show { display: block; }
+  #ios-banner p { font-family: 'DM Sans', sans-serif; font-size: 13px; color: #ccc; line-height: 1.6; margin-bottom: 10px; }
+  #ios-banner p strong { color: #e8ff47; }
+  #ios-banner button { background: none; border: 1px solid #444; color: #888; font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.1em; padding: 6px 14px; border-radius: 3px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div id="ios-banner">
+  <p>Toca <strong>⎋ Compartir</strong> → <strong>"Añadir a pantalla de inicio"</strong><br>para usar RSVP Reader como una app</p>
+  <button onclick="document.getElementById('ios-banner').classList.remove('show');localStorage.setItem('rsvp_ios_dismissed','1')">Entendido</button>
+</div>
+
+<div id="loading-overlay"><div class="spinner"></div><div class="loading-text">Procesando...</div></div>
+
+<!-- UPLOAD -->
+<div class="screen" id="upload-screen">
+  <div class="logo">RSVP · Reader</div>
+
+  <div class="resume-card" id="resume-card">
+    <div class="resume-label">↩ Continuar donde lo dejaste</div>
+    <div class="resume-title" id="resume-title"></div>
+    <div class="resume-progress" id="resume-progress"></div>
+    <div class="resume-btns">
+      <button class="btn btn-sm" id="resume-btn">Continuar</button>
+      <button class="btn btn-ghost btn-sm" id="resume-discard">Descartar</button>
+    </div>
+  </div>
+
+  <div class="drop-zone" id="drop-zone">
+    <input type="file" id="file-input" accept=".epub,.txt">
+    <div class="drop-icon">📖</div>
+    <div class="drop-title">Arrastra tu EPUB o TXT aquí</div>
+    <div class="drop-sub">o toca para seleccionar</div>
+  </div>
+
+  <div class="paste-section">
+    <div class="paste-label">O pega texto directamente</div>
+    <textarea id="paste-text" placeholder="Pega aquí cualquier texto..."></textarea>
+  </div>
+
+  <button class="btn" id="start-paste-btn">→ Empezar</button>
+</div>
+
+<!-- READER -->
+<div class="screen hidden" id="reader-screen">
+
+  <div id="settings-panel">
+    <div class="settings-header">
+      <div class="settings-title">Personalizar colores</div>
+      <button class="close-btn" id="close-settings">✕</button>
+    </div>
+    <div class="settings-section">
+      <div class="settings-section-title">Temas rápidos</div>
+      <div class="theme-grid" id="theme-grid"></div>
+    </div>
+    <div class="settings-section">
+      <div class="settings-section-title">Personalizado</div>
+      <div class="color-rows">
+        <div class="color-row"><span class="color-row-label">Fondo</span><input type="color" class="color-pick" id="pick-bg"></div>
+        <div class="color-row"><span class="color-row-label">Texto de las palabras</span><input type="color" class="color-pick" id="pick-word"></div>
+        <div class="color-row"><span class="color-row-label">Letra pivote</span><input type="color" class="color-pick" id="pick-pivot"></div>
+        <div class="color-row"><span class="color-row-label">Color acento</span><input type="color" class="color-pick" id="pick-accent"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="finish-overlay">
+    <div class="finish-emoji">✓</div>
+    <div class="finish-title">Fin del texto</div>
+    <div class="finish-sub" id="finish-stats"></div>
+    <div class="finish-btns">
+      <button class="btn btn-ghost" id="restart-btn">↺ Reiniciar</button>
+      <button class="btn" id="new-book-btn">+ Nuevo texto</button>
+    </div>
+  </div>
+
+  <div class="reader-header">
+    <div class="book-title" id="book-title">—</div>
+    <div class="header-controls">
+      <button class="btn btn-ghost btn-sm" id="settings-btn">🎨</button>
+      <button class="btn btn-ghost btn-sm" id="back-btn">← Volver</button>
+    </div>
+  </div>
+
+  <div class="word-stage">
+    <div class="progress-line"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="word-container">
+      <div class="guide-left"></div>
+      <div class="word-display" id="word-display">—</div>
+      <div class="guide-right"></div>
+    </div>
+    <div class="word-meta">
+      <span id="word-count">0 / 0</span>
+      <span class="wpm-display" id="wpm-display">250 wpm</span>
+    </div>
+  </div>
+
+  <div class="reader-controls">
+    <div class="controls-main">
+      <button class="ctrl-btn" id="skip-back-btn">⟨⟨</button>
+      <button class="ctrl-btn play-btn" id="play-btn">▶</button>
+      <button class="ctrl-btn" id="skip-fwd-btn">⟩⟩</button>
+    </div>
+    <div class="controls-settings">
+      <div class="setting-group">
+        <div class="setting-label">Velocidad</div>
+        <div class="setting-control">
+          <button class="step-btn" id="wpm-down">−</button>
+          <div class="setting-value" id="wpm-val">250</div>
+          <button class="step-btn" id="wpm-up">+</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <div class="setting-label">Tamaño</div>
+        <div class="setting-control">
+          <button class="step-btn" id="size-down">−</button>
+          <div class="setting-value" id="size-val">M</div>
+          <button class="step-btn" id="size-up">+</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <div class="setting-label">Pausa puntos</div>
+        <div class="setting-control">
+          <button class="step-btn" id="pause-toggle" style="width:auto;padding:0 10px;color:var(--accent);border-color:var(--accent);">ON</button>
+        </div>
+      </div>
+    </div>
+    <div class="kb-hint"><span>espacio</span> play/pause &nbsp;<span>←</span><span>→</span> navegar &nbsp;<span>↑</span><span>↓</span> velocidad</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+// ══ THEMES ══
+const THEMES = [
+  { name:'Negro',   bg:'#0d0d0d', word:'#ffffff', pivot:'#e8ff47', accent:'#e8ff47' },
+  { name:'Blanco',  bg:'#fafafa', word:'#111111', pivot:'#d4000f', accent:'#d4000f' },
+  { name:'Sepia',   bg:'#f3ead8', word:'#3b2e1e', pivot:'#b5622a', accent:'#b5622a' },
+  { name:'Noche',   bg:'#0a0e1a', word:'#c8d8f8', pivot:'#5ba4ff', accent:'#5ba4ff' },
+  { name:'Verde',   bg:'#0c1a0e', word:'#b8f0c0', pivot:'#39ff6a', accent:'#39ff6a' },
+  { name:'Morado',  bg:'#110d1a', word:'#e8d8ff', pivot:'#bf7aff', accent:'#bf7aff' },
+];
+
+// ══ STATE ══
+let words=[], currentIndex=0, wpm=250, playing=false, timer=null;
+let pausePunctuation=true, startTime=null, bookTitle='';
+const sizes=['S','M','L','XL'], sizePx=[32,48,64,80];
+let sizeIdx=1;
+let savedData=null;
+
+const STORAGE_KEY='rsvp_progress_v2';
+const PREFS_KEY='rsvp_prefs_v2';
+
+// ══ ELEMENTS ══
+const uploadScreen=document.getElementById('upload-screen');
+const readerScreen=document.getElementById('reader-screen');
+const fileInput=document.getElementById('file-input');
+const dropZone=document.getElementById('drop-zone');
+const pasteText=document.getElementById('paste-text');
+const wordDisplay=document.getElementById('word-display');
+const wordCountEl=document.getElementById('word-count');
+const wpmDisplay=document.getElementById('wpm-display');
+const progressFill=document.getElementById('progress-fill');
+const playBtn=document.getElementById('play-btn');
+const wpmVal=document.getElementById('wpm-val');
+const sizeVal=document.getElementById('size-val');
+const bookTitleEl=document.getElementById('book-title');
+const finishOverlay=document.getElementById('finish-overlay');
+const finishStats=document.getElementById('finish-stats');
+const loadingOverlay=document.getElementById('loading-overlay');
+const pauseToggle=document.getElementById('pause-toggle');
+const settingsPanel=document.getElementById('settings-panel');
+const resumeCard=document.getElementById('resume-card');
+
+// ══ CSS VARS ══
+const R=document.documentElement;
+function setV(v,val){R.style.setProperty(v,val);}
+function getV(v){return getComputedStyle(R).getPropertyValue(v).trim();}
+
+function hexToRgb(hex){
+  const m=/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex.trim());
+  return m?{r:parseInt(m[1],16),g:parseInt(m[2],16),b:parseInt(m[3],16)}:null;
+}
+function shiftColor(hex,amount){
+  const r=hexToRgb(hex); if(!r) return hex;
+  const lum=0.299*r.r+0.587*r.g+0.114*r.b;
+  const d=lum>128?-1:1;
+  return `rgb(${Math.min(255,Math.max(0,r.r+d*amount))},${Math.min(255,Math.max(0,r.g+d*amount))},${Math.min(255,Math.max(0,r.b+d*amount))})`;
+}
+
+function applyTheme(t){
+  setV('--bg',t.bg);
+  setV('--surface',shiftColor(t.bg,14));
+  setV('--border',shiftColor(t.bg,32));
+  setV('--word-color',t.word);
+  setV('--pivot-color',t.pivot);
+  setV('--accent',t.accent);
+  const rgb=hexToRgb(t.accent);
+  if(rgb) setV('--accent-dim',`rgba(${rgb.r},${rgb.g},${rgb.b},0.13)`);
+  // muted
+  const rbg=hexToRgb(t.bg);
+  if(rbg){const lum=0.299*rbg.r+0.587*rbg.g+0.114*rbg.b; const m=lum>128?'#888':'#555'; setV('--muted',m);}
+  document.body.style.background=t.bg;
+  // sync pickers
+  document.getElementById('pick-bg').value=t.bg;
+  document.getElementById('pick-word').value=t.word;
+  document.getElementById('pick-pivot').value=t.pivot;
+  document.getElementById('pick-accent').value=t.accent;
+  document.querySelectorAll('.theme-swatch').forEach(s=>s.classList.remove('active'));
+}
+
+// build swatches
+const themeGrid=document.getElementById('theme-grid');
+THEMES.forEach((t,i)=>{
+  const sw=document.createElement('div');
+  sw.className='theme-swatch';
+  sw.style.background=t.bg;
+  sw.innerHTML=`<span class="theme-preview" style="color:${t.word}">Aa<span style="color:${t.pivot}">x</span></span><span class="theme-name" style="color:${t.word}99">${t.name}</span>`;
+  sw.addEventListener('click',()=>{ applyTheme(t); sw.classList.add('active'); savePrefs(); });
+  themeGrid.appendChild(sw);
+});
+
+// color pickers
+function bindPicker(id,cssVar,extra){
+  document.getElementById(id).addEventListener('input',e=>{
+    setV(cssVar,e.target.value);
+    if(extra) extra(e.target.value);
+    savePrefs();
+  });
+}
+bindPicker('pick-bg','--bg',v=>{setV('--surface',shiftColor(v,14));setV('--border',shiftColor(v,32));document.body.style.background=v;});
+bindPicker('pick-word','--word-color');
+bindPicker('pick-pivot','--pivot-color');
+bindPicker('pick-accent','--accent',v=>{const r=hexToRgb(v);if(r)setV('--accent-dim',`rgba(${r.r},${r.g},${r.b},0.13)`);});
+
+document.getElementById('settings-btn').addEventListener('click',()=>settingsPanel.classList.add('show'));
+document.getElementById('close-settings').addEventListener('click',()=>settingsPanel.classList.remove('show'));
+
+// ══ PREFS ══
+function savePrefs(){
+  try{
+    localStorage.setItem(PREFS_KEY,JSON.stringify({
+      wpm,sizeIdx,pausePunctuation,
+      theme:{bg:getV('--bg'),word:getV('--word-color'),pivot:getV('--pivot-color'),accent:getV('--accent')}
+    }));
+  }catch(e){}
+}
+function loadPrefs(){
+  try{
+    const p=JSON.parse(localStorage.getItem(PREFS_KEY)||'null');
+    if(!p) return;
+    if(p.wpm){wpm=p.wpm;wpmVal.textContent=wpm;}
+    if(p.sizeIdx!=null){sizeIdx=p.sizeIdx;sizeVal.textContent=sizes[sizeIdx];wordDisplay.style.fontSize=sizePx[sizeIdx]+'px';}
+    if(p.pausePunctuation!=null){pausePunctuation=p.pausePunctuation;pauseToggle.textContent=pausePunctuation?'ON':'OFF';pauseToggle.style.color=pausePunctuation?'var(--accent)':'';pauseToggle.style.borderColor=pausePunctuation?'var(--accent)':'';}
+    if(p.theme) applyTheme(p.theme);
+  }catch(e){}
+}
+
+// ══ PROGRESS ══
+function saveProgress(){
+  if(!words.length) return;
+  try{
+    // store only index + title to avoid quota issues (words are re-derived from file)
+    // but for paste text we need to store words too
+    const payload={title:bookTitle,total:words.length,index:currentIndex,isPaste:bookTitle==='Texto pegado'};
+    if(payload.isPaste) payload.words=words;
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+  }catch(e){}
+}
+function clearProgress(){try{localStorage.removeItem(STORAGE_KEY);}catch(e){}}
+function checkResume(){
+  try{
+    const s=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
+    if(s&&s.index>0&&s.index<s.total){
+      savedData=s;
+      document.getElementById('resume-title').textContent=s.title||'Texto anterior';
+      const pct=Math.round(s.index/s.total*100);
+      document.getElementById('resume-progress').textContent=`Palabra ${s.index} de ${s.total} · ${pct}% completado`;
+      resumeCard.classList.add('show');
+    }
+  }catch(e){}
+}
+
+document.getElementById('resume-btn').addEventListener('click',()=>{
+  if(!savedData||!savedData.words) return; // can only resume paste text automatically
+  resumeCard.classList.remove('show');
+  words=savedData.words; bookTitle=savedData.title;
+  currentIndex=savedData.index; startTime=null;
+  bookTitleEl.textContent=bookTitle;
+  finishOverlay.classList.remove('show');
+  uploadScreen.classList.add('hidden');
+  readerScreen.classList.remove('hidden');
+  showWord(currentIndex);
+});
+document.getElementById('resume-discard').addEventListener('click',()=>{clearProgress();resumeCard.classList.remove('show');savedData=null;});
+
+// ══ EPUB ══
+async function parseEpub(file){
+  const zip=await JSZip.loadAsync(file);
+  let opfPath='';
+  const container=zip.file('META-INF/container.xml');
+  if(container){const xml=await container.async('text');const m=xml.match(/full-path="([^"]+\.opf)"/i);if(m)opfPath=m[1];}
+  if(!opfPath)opfPath=Object.keys(zip.files).find(k=>k.endsWith('.opf'))||'';
+  let spine=[],title=file.name.replace('.epub','');
+  if(opfPath){
+    const opfText=await zip.file(opfPath).async('text');
+    const tm=opfText.match(/<dc:title[^>]*>([^<]+)/i);if(tm)title=tm[1].trim();
+    const items={};
+    const mRe=/<item[^>]+id="([^"]+)"[^>]+href="([^"]+)"[^>]*media-type="application\/xhtml\+xml"/gi;
+    let mm;while((mm=mRe.exec(opfText))!==null)items[mm[1]]=mm[2];
+    const sRe=/<itemref[^>]+idref="([^"]+)"/gi;let sm;
+    while((sm=sRe.exec(opfText))!==null)if(items[sm[1]])spine.push(items[sm[1]]);
+    const dir=opfPath.includes('/')?opfPath.substring(0,opfPath.lastIndexOf('/')+1):'';
+    spine=spine.map(s=>s.startsWith('/')?s.slice(1):dir+s);
+  }
+  if(!spine.length)spine=Object.keys(zip.files).filter(k=>k.endsWith('.xhtml')||k.endsWith('.html')).sort();
+  let text='';
+  for(const path of spine){
+    const f=zip.file(path)||zip.file(decodeURIComponent(path));if(!f)continue;
+    const html=await f.async('text');
+    const tmp=document.createElement('div');tmp.innerHTML=html;
+    tmp.querySelectorAll('script,style,nav').forEach(el=>el.remove());
+    text+=' '+(tmp.textContent||tmp.innerText||'');
+  }
+  return{text:text.trim(),title};
+}
+
+function tokenize(text){return text.split(/\s+/).filter(w=>w.length>0);}
+
+function getPivotIndex(word){
+  const len=word.replace(/[^a-zA-ZÀ-ÿ]/g,'').length;
+  if(len<=1)return 0;if(len<=5)return 1;if(len<=9)return 2;if(len<=13)return 3;return 4;
+}
+function renderWord(word){
+  const p=getPivotIndex(word);
+  wordDisplay.innerHTML=`${word.slice(0,p)}<span class="pivot">${word.slice(p,p+1)}</span>${word.slice(p+1)}`;
+  wordDisplay.classList.remove('flash');void wordDisplay.offsetWidth;wordDisplay.classList.add('flash');
+}
+function showWord(idx){
+  if(idx>=words.length){finish();return;}
+  renderWord(words[idx]);
+  wordCountEl.textContent=`${idx+1} / ${words.length}`;
+  progressFill.style.width=((idx+1)/words.length*100)+'%';
+  wpmDisplay.textContent=`${wpm} wpm`;
+}
+function getDelay(word){
+  let base=60000/wpm;
+  if(pausePunctuation){if(/[.!?…]$/.test(word))base*=2.5;else if(/[,;:]$/.test(word))base*=1.6;}
+  return base;
+}
+function scheduleNext(){
+  const delay=getDelay(words[currentIndex]||'');
+  timer=setTimeout(()=>{
+    currentIndex++;
+    if(currentIndex>=words.length){finish();return;}
+    showWord(currentIndex);
+    if(playing)scheduleNext();
+    if(currentIndex%50===0)saveProgress();
+  },delay);
+}
+function play(){if(currentIndex>=words.length)return;playing=true;playBtn.textContent='⏸';if(!startTime)startTime=Date.now();showWord(currentIndex);scheduleNext();}
+function pause(){playing=false;playBtn.textContent='▶';clearTimeout(timer);saveProgress();}
+function togglePlay(){playing?pause():play();}
+function finish(){pause();clearProgress();const e=startTime?((Date.now()-startTime)/60000).toFixed(1):'?';finishStats.textContent=`${words.length} palabras · ~${e} min`;finishOverlay.classList.add('show');}
+function seek(delta){pause();currentIndex=Math.max(0,Math.min(words.length-1,currentIndex+delta));showWord(currentIndex);}
+function changeWpm(delta){wpm=Math.max(50,Math.min(1200,wpm+delta));wpmVal.textContent=wpm;wpmDisplay.textContent=`${wpm} wpm`;savePrefs();}
+function changeSize(delta){sizeIdx=Math.max(0,Math.min(sizes.length-1,sizeIdx+delta));sizeVal.textContent=sizes[sizeIdx];wordDisplay.style.fontSize=sizePx[sizeIdx]+'px';savePrefs();}
+
+function loadText(text,title,startIdx){
+  words=tokenize(text);if(!words.length){alert('No se encontró texto.');return;}
+  currentIndex=startIdx||0;startTime=null;bookTitle=title||'Sin título';
+  bookTitleEl.textContent=bookTitle;
+  finishOverlay.classList.remove('show');
+  uploadScreen.classList.add('hidden');readerScreen.classList.remove('hidden');
+  showWord(currentIndex);saveProgress();
+}
+
+async function handleFile(file){
+  if(!file)return;showLoading(true);
+  try{
+    if(file.name.endsWith('.epub')){const{text,title}=await parseEpub(file);loadText(text,title);}
+    else{loadText(await file.text(),file.name.replace(/\.[^.]+$/,''));}
+  }catch(e){alert('Error: '+e.message);}
+  showLoading(false);
+}
+function showLoading(v){loadingOverlay.classList.toggle('show',v);}
+
+fileInput.addEventListener('change',e=>handleFile(e.target.files[0]));
+dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('drag-over');});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('drag-over');handleFile(e.dataTransfer.files[0]);});
+document.getElementById('start-paste-btn').addEventListener('click',()=>{const t=pasteText.value.trim();if(!t){pasteText.focus();return;}loadText(t,'Texto pegado');});
+
+playBtn.addEventListener('click',togglePlay);
+document.getElementById('skip-back-btn').addEventListener('click',()=>seek(-10));
+document.getElementById('skip-fwd-btn').addEventListener('click',()=>seek(10));
+document.getElementById('wpm-down').addEventListener('click',()=>changeWpm(-25));
+document.getElementById('wpm-up').addEventListener('click',()=>changeWpm(+25));
+document.getElementById('size-down').addEventListener('click',()=>changeSize(-1));
+document.getElementById('size-up').addEventListener('click',()=>changeSize(+1));
+document.getElementById('back-btn').addEventListener('click',()=>{pause();readerScreen.classList.add('hidden');uploadScreen.classList.remove('hidden');});
+document.getElementById('restart-btn').addEventListener('click',()=>{finishOverlay.classList.remove('show');currentIndex=0;startTime=null;showWord(0);});
+document.getElementById('new-book-btn').addEventListener('click',()=>{pause();finishOverlay.classList.remove('show');readerScreen.classList.add('hidden');uploadScreen.classList.remove('hidden');pasteText.value='';});
+pauseToggle.addEventListener('click',()=>{
+  pausePunctuation=!pausePunctuation;
+  pauseToggle.textContent=pausePunctuation?'ON':'OFF';
+  pauseToggle.style.color=pausePunctuation?'var(--accent)':'var(--muted)';
+  pauseToggle.style.borderColor=pausePunctuation?'var(--accent)':'var(--border)';
+  savePrefs();
+});
+
+document.addEventListener('keydown',e=>{
+  if(!readerScreen.classList.contains('hidden')&&!settingsPanel.classList.contains('show')){
+    if(e.code==='Space'){e.preventDefault();togglePlay();}
+    if(e.code==='ArrowRight')seek(1);
+    if(e.code==='ArrowLeft')seek(-1);
+    if(e.code==='ArrowUp'){e.preventDefault();changeWpm(25);}
+    if(e.code==='ArrowDown'){e.preventDefault();changeWpm(-25);}
+  }
+});
+
+// ══ INIT ══
+loadPrefs();
+checkResume();
+
+// iOS install banner
+(function(){
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.navigator.standalone === true;
+  const dismissed = localStorage.getItem('rsvp_ios_dismissed');
+  if(isIos && !isStandalone && !dismissed){
+    document.getElementById('ios-banner').classList.add('show');
+  }
+})();
+</script>
+</body>
+</html>
